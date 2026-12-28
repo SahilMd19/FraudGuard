@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+
+# macOS
+.DS_Store
+
+# Environment variables and secrets
+.env
+.env.*
+.streamlit/secrets.toml
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Streamlit
+.streamlit/cache/
+
+# Logs
+*.log
+
+# Dataset
+dataset/creditcard.csv
+
+# Generated training data
+models/processed_data.npz
+
+# Local backups and duplicate scripts
+app/dashboard_backup.py
+/01_data_understanding.py
+.agents/
