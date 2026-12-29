@@ -1,35 +1,43 @@
+from pathlib import Path
 
-import pandas as pd
 import joblib
+import pandas as pd
 import shap
 
-# Load the trained Random Forest model
-model = joblib.load("models/random_forest_model.pkl")
+# Project root directory
+BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Load the original dataset
-data = pd.read_csv("dataset/creditcard.csv")
+# Model paths
+MODEL_PATH = BASE_DIR / "models" / "random_forest_model.pkl"
+SCALER_PATH = BASE_DIR / "models" / "scaler.pkl"
+DATASET_PATH = BASE_DIR / "dataset" / "creditcard.csv"
 
-# Prepare feature names
-feature_names = data.drop(columns=["Class"]).columns.tolist()
+# Dataset feature names (30 input features)
+FEATURE_NAMES = (
+    ["Time"]
+    + [f"V{i}" for i in range(1, 29)]
+    + ["Amount"]
+)
 
-# Create SHAP explainer
+# Load trained model and create SHAP explainer
+model = joblib.load(MODEL_PATH)
 explainer = shap.TreeExplainer(model)
+
+# Load scaler
+scaler = joblib.load(SCALER_PATH)
 
 
 def explain_transaction(transaction):
     """
-    Explain the Random Forest prediction
-    using SHAP feature contributions.
+    Explain a Random Forest fraud prediction using SHAP.
     """
 
     transaction_df = pd.DataFrame(
         [transaction],
-        columns=feature_names
+        columns=FEATURE_NAMES
     )
 
-    # Apply the same scaling used during model training
-    scaler = joblib.load("models/scaler.pkl")
-
+    # Apply the same preprocessing used during training
     transaction_df[["Time", "Amount"]] = scaler.transform(
         transaction_df[["Time", "Amount"]]
     )
@@ -37,17 +45,20 @@ def explain_transaction(transaction):
     # Generate SHAP values
     shap_values = explainer(transaction_df)
 
-    # Extract contributions for the fraud class
+    # Extract fraud-class contributions
     fraud_contributions = shap_values.values[0, :, 1]
 
     results = pd.DataFrame({
-        "Feature": feature_names,
+        "Feature": FEATURE_NAMES,
         "SHAP Value": fraud_contributions
     })
 
     results["Impact"] = results["SHAP Value"].apply(
-        lambda value: "Increases fraud risk"
-        if value > 0 else "Decreases fraud risk"
+        lambda value: (
+            "Increases fraud risk"
+            if value > 0
+            else "Decreases fraud risk"
+        )
     )
 
     results = results.reindex(
@@ -60,10 +71,10 @@ def explain_transaction(transaction):
 
 
 if __name__ == "__main__":
+    # Dataset is only needed for this standalone test.
+    data = pd.read_csv(DATASET_PATH)
 
-    # Select a known fraudulent transaction
     sample = data[data["Class"] == 1].iloc[0]
-
     transaction = sample.drop("Class").to_dict()
 
     explanation = explain_transaction(transaction)
