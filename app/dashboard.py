@@ -401,7 +401,12 @@ with st.sidebar:
 
     st.write("")
     st.caption("Model: Random Forest")
-    st.caption("Environment: Streamlit Cloud / Local")
+    environment = (
+        "Streamlit Cloud"
+        if st.runtime.exists()
+        else "Local Development"
+    )
+    st.caption(f"Environment: {environment}")
     st.caption("Version: 1.0.0")
 
 
