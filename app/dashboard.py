@@ -3,7 +3,6 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-import requests
 import sys
 from pathlib import Path
 
@@ -15,6 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.explain import explain_transaction
+from src.predict import predict_transaction
 
 # ==========================================================
 # CONFIGURATION
@@ -26,8 +26,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
-
-API_URL = "http://127.0.0.1:8000"
 
 # ==========================================================
 # ENTERPRISE DARK THEME
@@ -157,7 +155,8 @@ st.markdown("""
         font-weight: 600;
     }
 
-    .stButton > button {
+    .stButton > button,
+    .stFormSubmitButton > button {
         background: #245d96;
         border: 1px solid #367bb9;
         color: white;
@@ -166,7 +165,8 @@ st.markdown("""
         min-height: 42px;
     }
 
-    .stButton > button:hover {
+    .stButton > button:hover,
+    .stFormSubmitButton > button:hover {
         background: #2c70ae;
         border-color: #5597df;
         color: white;
@@ -213,14 +213,16 @@ st.markdown("""
 
 @st.cache_data
 def load_dataset():
-    return pd.read_csv(PROJECT_ROOT / "dataset" / "creditcard.csv")
+
+    dataset_path = PROJECT_ROOT / "dataset" / "creditcard.csv"
+
+    if dataset_path.exists():
+        return pd.read_csv(dataset_path)
+
+    return None
 
 
-try:
-    df = load_dataset()
-except Exception as error:
-    st.error(f"Dataset could not be loaded: {error}")
-    st.stop()
+df = load_dataset()
 
 
 if "history" not in st.session_state:
@@ -244,10 +246,12 @@ if "last_explanation" not in st.session_state:
 # ==========================================================
 
 def page_header(title, description):
+
     st.markdown(
         f'<div class="page-title">{title}</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         f'<div class="page-description">{description}</div>',
         unsafe_allow_html=True
@@ -255,6 +259,7 @@ def page_header(title, description):
 
 
 def metric_card(label, value, note=""):
+
     st.markdown(f"""
         <div class="metric-panel">
             <div class="metric-label">{label}</div>
@@ -265,6 +270,7 @@ def metric_card(label, value, note=""):
 
 
 def chart_layout(fig, height=330):
+
     fig.update_layout(
         height=height,
         paper_bgcolor="#121d2b",
@@ -289,10 +295,12 @@ def chart_layout(fig, height=330):
             zerolinecolor="#253548"
         )
     )
+
     return fig
 
 
 def create_risk_gauge(probability):
+
     fig = go.Figure(
         go.Indicator(
             mode="gauge+number",
@@ -317,7 +325,10 @@ def create_risk_gauge(probability):
                     "range": [0, 100],
                     "tickwidth": 0,
                     "tickcolor": "#8496aa",
-                    "tickfont": {"color": "#8496aa", "size": 9}
+                    "tickfont": {
+                        "color": "#8496aa",
+                        "size": 9
+                    }
                 },
                 "bar": {
                     "color": "#5597df",
@@ -383,23 +394,14 @@ with st.sidebar:
         unsafe_allow_html=True
     )
 
-    try:
-        health = requests.get(f"{API_URL}/health", timeout=3)
-
-        if health.status_code == 200:
-            st.markdown(
-                '<div class="status-dot">● Prediction API Online</div>',
-                unsafe_allow_html=True
-            )
-        else:
-            st.warning("API unavailable")
-
-    except requests.exceptions.RequestException:
-        st.error("Prediction API Offline")
+    st.markdown(
+        '<div class="status-dot">● Prediction Engine Ready</div>',
+        unsafe_allow_html=True
+    )
 
     st.write("")
     st.caption("Model: Random Forest")
-    st.caption("Environment: Local")
+    st.caption("Environment: Streamlit Cloud / Local")
     st.caption("Version: 1.0.0")
 
 
@@ -411,94 +413,143 @@ if page == "Overview":
 
     page_header(
         "Risk Intelligence Overview",
-        "Historical transaction analytics and fraud detection model monitoring."
+        "AI-powered transaction analysis and fraud detection model monitoring."
     )
 
-    st.info(
-        "Historical dataset statistics are shown below. "
-        "These figures do not represent live banking activity."
-    )
+    if df is None:
 
-    total = len(df)
-    fraud_count = int(df["Class"].sum())
-    genuine_count = total - fraud_count
-    fraud_rate = fraud_count / total * 100
-
-    col1, col2, col3, col4 = st.columns(4)
-
-    with col1:
-        metric_card("TOTAL RECORDS", f"{total:,}", "Historical dataset")
-
-    with col2:
-        metric_card("FRAUD RECORDS", f"{fraud_count:,}", "Classified fraud")
-
-    with col3:
-        metric_card("GENUINE RECORDS", f"{genuine_count:,}", "Classified genuine")
-
-    with col4:
-        metric_card("FRAUD RATE", f"{fraud_rate:.2f}%", "Historical proportion")
-
-    st.write("")
-    st.markdown(
-        '<div class="section-label">DATASET ANALYTICS</div>',
-        unsafe_allow_html=True
-    )
-
-    left, right = st.columns(2)
-
-    with left:
-        st.markdown("#### Transaction Class Distribution")
-
-        distribution = pd.DataFrame({
-            "Type": ["Genuine", "Fraud"],
-            "Count": [genuine_count, fraud_count]
-        })
-
-        fig = px.pie(
-            distribution,
-            names="Type",
-            values="Count",
-            hole=0.72,
-            color="Type",
-            color_discrete_map={
-                "Genuine": "#5597df",
-                "Fraud": "#e36d78"
-            }
+        st.info(
+            "Historical dataset is not available in this deployment. "
+            "You can still investigate transactions using the prediction model."
         )
 
-        fig.update_traces(
-            textposition="inside",
-            textinfo="percent",
-            marker=dict(line=dict(color="#121d2b", width=3))
+    else:
+
+        st.info(
+            "Historical dataset statistics are shown below. "
+            "These figures do not represent live banking activity."
         )
 
-        fig = chart_layout(fig, 340)
-        st.plotly_chart(fig, use_container_width=True)
+        total = len(df)
+        fraud_count = int(df["Class"].sum())
+        genuine_count = total - fraud_count
+        fraud_rate = fraud_count / total * 100
 
-    with right:
-        st.markdown("#### Average Transaction Amount")
+        col1, col2, col3, col4 = st.columns(4)
 
-        amounts = df.groupby("Class")["Amount"].mean().reset_index()
-        amounts["Type"] = amounts["Class"].map({
-            0: "Genuine",
-            1: "Fraud"
-        })
+        with col1:
+            metric_card(
+                "TOTAL RECORDS",
+                f"{total:,}",
+                "Historical dataset"
+            )
 
-        fig = px.bar(
-            amounts,
-            x="Type",
-            y="Amount",
-            color="Type",
-            color_discrete_map={
-                "Genuine": "#5597df",
-                "Fraud": "#e36d78"
-            },
-            labels={"Amount": "Average amount"}
+        with col2:
+            metric_card(
+                "FRAUD RECORDS",
+                f"{fraud_count:,}",
+                "Classified fraud"
+            )
+
+        with col3:
+            metric_card(
+                "GENUINE RECORDS",
+                f"{genuine_count:,}",
+                "Classified genuine"
+            )
+
+        with col4:
+            metric_card(
+                "FRAUD RATE",
+                f"{fraud_rate:.2f}%",
+                "Historical proportion"
+            )
+
+        st.write("")
+
+        st.markdown(
+            '<div class="section-label">DATASET ANALYTICS</div>',
+            unsafe_allow_html=True
         )
 
-        fig.update_layout(showlegend=False)
-        fig = chart_layout(fig, 340)
-        st.plotly_chart(fig, use_container_width=True)
+        left, right = st.columns(2)
+
+        with left:
+
+            st.markdown("#### Transaction Class Distribution")
+
+            distribution = pd.DataFrame({
+                "Type": ["Genuine", "Fraud"],
+                "Count": [genuine_count, fraud_count]
+            })
+
+            fig = px.pie(
+                distribution,
+                names="Type",
+                values="Count",
+                hole=0.72,
+                color="Type",
+                color_discrete_map={
+                    "Genuine": "#5597df",
+                    "Fraud": "#e36d78"
+                }
+            )
+
+            fig.update_traces(
+                textposition="inside",
+                textinfo="percent",
+                marker=dict(
+                    line=dict(
+                        color="#121d2b",
+                        width=3
+                    )
+                )
+            )
+
+            fig = chart_layout(fig, 340)
+
+            st.plotly_chart(
+                fig,
+                use_container_width=True
+            )
+
+        with right:
+
+            st.markdown("#### Average Transaction Amount")
+
+            amounts = (
+                df.groupby("Class")["Amount"]
+                .mean()
+                .reset_index()
+            )
+
+            amounts["Type"] = amounts["Class"].map({
+                0: "Genuine",
+                1: "Fraud"
+            })
+
+            fig = px.bar(
+                amounts,
+                x="Type",
+                y="Amount",
+                color="Type",
+                color_discrete_map={
+                    "Genuine": "#5597df",
+                    "Fraud": "#e36d78"
+                },
+                labels={
+                    "Amount": "Average amount"
+                }
+            )
+
+            fig.update_layout(showlegend=False)
+
+            fig = chart_layout(fig, 340)
+
+            st.plotly_chart(
+                fig,
+                use_container_width=True
+            )
 
     st.markdown(
         '<div class="section-label">RECENT MODEL ACTIVITY</div>',
@@ -506,12 +557,15 @@ if page == "Overview":
     )
 
     if st.session_state.history:
+
         st.dataframe(
             pd.DataFrame(st.session_state.history).tail(5),
             use_container_width=True,
             hide_index=True
         )
+
     else:
+
         st.caption("No predictions recorded in this session.")
 
 
@@ -523,7 +577,7 @@ elif page == "Transaction Analysis":
 
     page_header(
         "Transaction Investigation",
-        "Submit a historical transaction record for AI-powered fraud risk assessment."
+        "Submit transaction features for AI-powered fraud risk assessment."
     )
 
     left, right = st.columns([1, 1])
@@ -535,80 +589,88 @@ elif page == "Transaction Analysis":
             unsafe_allow_html=True
         )
 
-        row_number = st.number_input(
-            "Dataset record number",
-            min_value=0,
-            max_value=len(df) - 1,
-            value=541,
-            step=1
-        )
-
-        selected = df.iloc[int(row_number)]
-
         st.markdown(
             '<div class="content-panel">',
             unsafe_allow_html=True
         )
 
-        st.markdown("**Transaction details**")
-        st.write(f"Record reference: `{int(row_number)}`")
-        st.write(f"Transaction amount: **{selected['Amount']:.2f}**")
+        st.markdown("**Enter transaction features**")
 
-        actual_label = (
-            "Fraud" if selected["Class"] == 1 else "Genuine"
+        st.caption(
+            "Enter Time, V1–V28 and Amount. "
+            "V1–V28 are anonymized PCA components."
         )
 
-        st.write(f"Actual dataset label: **{actual_label}**")
+        features = (
+            ["Time"]
+            + [f"V{i}" for i in range(1, 29)]
+            + ["Amount"]
+        )
+
+        with st.form("transaction_form"):
+
+            transaction = {}
+
+            input_columns = st.columns(2)
+
+            for index, feature in enumerate(features):
+
+                with input_columns[index % 2]:
+
+                    default_value = (
+                        100.0 if feature == "Amount" else 0.0
+                    )
+
+                    transaction[feature] = st.number_input(
+                        feature,
+                        value=default_value,
+                        format="%.6f",
+                        key=f"input_{feature}"
+                    )
+
+            analyze = st.form_submit_button(
+                "Run Fraud Assessment",
+                use_container_width=True
+            )
 
         st.markdown('</div>', unsafe_allow_html=True)
 
-        st.write("")
-
-        analyze = st.button(
-            "Run Fraud Assessment",
-            use_container_width=True
-        )
-
         if analyze:
 
-            transaction = selected.drop("Class").to_dict()
-
             try:
+
                 with st.spinner("Evaluating transaction features..."):
 
-                    response = requests.post(
-                        f"{API_URL}/predict",
-                        json={
-                            key: float(value)
-                            for key, value in transaction.items()
-                        },
-                        timeout=15
-                    )
+                    result = predict_transaction(transaction)
 
-                if response.status_code == 200:
+                st.session_state.last_result = result
 
-                    result = response.json()
+                st.session_state.last_row = "Manual transaction"
 
-                    st.session_state.last_result = result
-                    st.session_state.last_row = int(row_number)
-                    st.session_state.last_transaction = transaction
-                    st.session_state.last_explanation = None
+                st.session_state.last_transaction = transaction
 
-                    st.session_state.history.append({
-                        "Record": int(row_number),
-                        "Amount": round(float(selected["Amount"]), 2),
-                        "Probability": result["fraud_probability"],
-                        "Prediction": result["prediction"],
-                        "Risk": result["risk_level"]
-                    })
+                st.session_state.last_explanation = None
 
-                    st.success("Assessment completed.")
+                st.session_state.history.append({
+                    "Record": "Manual",
+                    "Amount": round(
+                        float(transaction["Amount"]),
+                        2
+                    ),
+                    "Probability": result["fraud_probability"],
+                    "Prediction": result["prediction"],
+                    "Risk": result["risk_level"]
+                })
 
-                else:
-                    st.error(f"Prediction API error: {response.text}")
+                st.success("Assessment completed.")
 
-            except requests.exceptions.RequestException as error:
-                st.error(f"Could not reach prediction API: {error}")
+            except Exception as error:
+
+                st.error(f"Prediction failed: {error}")
+
+    # ------------------------------------------------------
+    # ASSESSMENT RESULT
+    # ------------------------------------------------------
 
     with right:
 
@@ -621,7 +683,9 @@ elif page == "Transaction Analysis":
 
         if result is not None:
 
-            probability = float(result["fraud_probability"])
+            probability = float(
+                result["fraud_probability"]
+            )
 
             st.plotly_chart(
                 create_risk_gauge(probability),
@@ -636,12 +700,15 @@ elif page == "Transaction Analysis":
             st.markdown("**MODEL CLASSIFICATION**")
 
             if result["prediction"] == "Fraudulent":
+
                 st.markdown(
                     '<span style="color:#e36d78;font-size:22px;'
                     'font-weight:600;">Fraudulent</span>',
                     unsafe_allow_html=True
                 )
+
             else:
+
                 st.markdown(
                     '<span style="color:#39b98a;font-size:22px;'
                     'font-weight:600;">Legitimate</span>',
@@ -649,8 +716,14 @@ elif page == "Transaction Analysis":
                 )
 
             st.write("")
-            st.write(f"Risk level: **{result['risk_level']}**")
-            st.write(f"Analyzed record: **{st.session_state.last_row}**")
+
+            st.write(
+                f"Risk level: **{result['risk_level']}**"
+            )
+
+            st.write(
+                f"Analyzed transaction: **{st.session_state.last_row}**"
+            )
 
             st.markdown('</div>', unsafe_allow_html=True)
 
@@ -672,7 +745,10 @@ elif page == "Transaction Analysis":
             ):
 
                 try:
-                    with st.spinner("Analyzing feature contributions..."):
+
+                    with st.spinner(
+                        "Analyzing feature contributions..."
+                    ):
 
                         explanation = explain_transaction(
                             st.session_state.last_transaction
@@ -681,7 +757,10 @@ elif page == "Transaction Analysis":
                         st.session_state.last_explanation = explanation
 
                 except Exception as error:
-                    st.error(f"SHAP explanation failed: {error}")
+
+                    st.error(
+                        f"SHAP explanation failed: {error}"
+                    )
 
             explanation = st.session_state.last_explanation
 
@@ -720,16 +799,17 @@ elif page == "Transaction Analysis":
 
                 st.caption(
                     "Positive contributions push the model towards fraud; "
-                    "negative contributions push it towards legitimate. "
+                    "negative contributions push the model towards legitimate. "
                     "V1–V28 are anonymized PCA components."
                 )
 
         else:
+
             st.markdown(
                 '<div class="content-panel">'
                 '<p style="color:#8496aa;">'
-                'No assessment available. Select a transaction and run '
-                'the fraud assessment to view results.'
+                'No assessment available. Enter transaction features '
+                'and run the fraud assessment to view results.'
                 '</p></div>',
                 unsafe_allow_html=True
             )
@@ -746,57 +826,79 @@ elif page == "Dataset Explorer":
         "Filter and inspect the anonymized transaction dataset."
     )
 
-    col1, col2 = st.columns(2)
+    if df is None:
 
-    with col1:
-        amount_range = st.slider(
-            "Transaction amount range",
-            min_value=float(df["Amount"].min()),
-            max_value=float(df["Amount"].max()),
-            value=(
-                float(df["Amount"].min()),
-                float(df["Amount"].max())
+        st.info(
+            "The historical CSV dataset is not included in this deployment. "
+            "Transaction prediction remains available under Transaction Analysis."
+        )
+
+    else:
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            amount_range = st.slider(
+                "Transaction amount range",
+                min_value=float(df["Amount"].min()),
+                max_value=float(df["Amount"].max()),
+                value=(
+                    float(df["Amount"].min()),
+                    float(df["Amount"].max())
+                )
             )
+
+        with col2:
+
+            class_filter = st.selectbox(
+                "Transaction classification",
+                ["All", "Genuine", "Fraud"]
+            )
+
+        filtered = df[
+            (df["Amount"] >= amount_range[0]) &
+            (df["Amount"] <= amount_range[1])
+        ]
+
+        if class_filter == "Genuine":
+
+            filtered = filtered[
+                filtered["Class"] == 0
+            ]
+
+        elif class_filter == "Fraud":
+
+            filtered = filtered[
+                filtered["Class"] == 1
+            ]
+
+        st.metric(
+            "Matching records",
+            f"{len(filtered):,}"
         )
 
-    with col2:
-        class_filter = st.selectbox(
-            "Transaction classification",
-            ["All", "Genuine", "Fraud"]
+        st.dataframe(
+            filtered.head(100),
+            use_container_width=True,
+            hide_index=True
         )
 
-    filtered = df[
-        (df["Amount"] >= amount_range[0]) &
-        (df["Amount"] <= amount_range[1])
-    ]
-
-    if class_filter == "Genuine":
-        filtered = filtered[filtered["Class"] == 0]
-    elif class_filter == "Fraud":
-        filtered = filtered[filtered["Class"] == 1]
-
-    st.metric("Matching records", f"{len(filtered):,}")
-
-    st.dataframe(
-        filtered.head(100),
-        use_container_width=True,
-        hide_index=True
-    )
-
-    st.caption("Displaying a maximum of 100 records.")
+        st.caption(
+            "Displaying a maximum of 100 records."
+        )
 
 
 # ==========================================================
 # MODEL PERFORMANCE
 # ==========================================================
+
 elif page == "Model Performance":
 
     page_header(
         "Model Evaluation",
         "Compare classification models using metrics designed for imbalanced fraud detection."
     )
-
-    # MODEL COMPARISON
 
     st.markdown(
         '<div class="section-label">MODEL COMPARISON</div>',
@@ -825,8 +927,6 @@ elif page == "Model Performance":
         use_container_width=True
     )
 
-    # COMPARISON CHART
-
     st.markdown("#### Performance Comparison")
 
     comparison_long = comparison.melt(
@@ -846,12 +946,18 @@ elif page == "Model Performance":
             "Logistic Regression": "#5597df",
             "Random Forest": "#39b98a"
         },
-        labels={"Score": "Score (%)"}
+        labels={
+            "Score": "Score (%)"
+        }
     )
 
-    fig.update_traces(textposition="outside")
+    fig.update_traces(
+        textposition="outside"
+    )
 
-    fig.update_yaxes(range=[0, 110])
+    fig.update_yaxes(
+        range=[0, 110]
+    )
 
     fig = chart_layout(fig, 420)
 
@@ -861,8 +967,6 @@ elif page == "Model Performance":
     )
 
     st.divider()
-
-    # SELECTED MODEL
 
     st.markdown(
         '<div class="section-label">SELECTED MODEL</div>',
@@ -880,17 +984,30 @@ elif page == "Model Performance":
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        metric_card("PRECISION", "64.34%", "83 true fraud predictions out of 129 alerts")
+
+        metric_card(
+            "PRECISION",
+            "64.34%",
+            "83 true fraud predictions out of 129 alerts"
+        )
 
     with col2:
-        metric_card("RECALL", "84.69%", "83 of 98 fraud cases detected")
+
+        metric_card(
+            "RECALL",
+            "84.69%",
+            "83 of 98 fraud cases detected"
+        )
 
     with col3:
-        metric_card("PR-AUC", "83.20%", "Precision-recall performance")
+
+        metric_card(
+            "PR-AUC",
+            "83.20%",
+            "Precision-recall performance"
+        )
 
     st.divider()
-
-    # RANDOM FOREST CONFUSION MATRIX
 
     st.markdown(
         '<div class="section-label">RANDOM FOREST CONFUSION MATRIX</div>',
@@ -901,13 +1018,22 @@ elif page == "Model Performance":
 
     with left:
 
-        matrix = [[56818, 46], [15, 83]]
+        matrix = [
+            [56818, 46],
+            [15, 83]
+        ]
 
         fig = go.Figure(
             data=go.Heatmap(
                 z=matrix,
-                x=["Predicted Genuine", "Predicted Fraud"],
-                y=["Actual Genuine", "Actual Fraud"],
+                x=[
+                    "Predicted Genuine",
+                    "Predicted Fraud"
+                ],
+                y=[
+                    "Actual Genuine",
+                    "Actual Fraud"
+                ],
                 text=matrix,
                 texttemplate="%{text:,}",
                 colorscale=[
@@ -925,22 +1051,52 @@ elif page == "Model Performance":
             paper_bgcolor="#121d2b",
             plot_bgcolor="#121d2b",
             font_color="#e5edf5",
-            margin=dict(l=15, r=15, t=30, b=15)
+            margin=dict(
+                l=15,
+                r=15,
+                t=30,
+                b=15
+            )
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
 
     with right:
 
         st.markdown("#### Classification Summary")
 
-        metric_card("TRUE NEGATIVES", "56,818", "Genuine correctly classified")
+        metric_card(
+            "TRUE NEGATIVES",
+            "56,818",
+            "Genuine correctly classified"
+        )
+
         st.write("")
-        metric_card("TRUE POSITIVES", "83", "Fraud correctly detected")
+
+        metric_card(
+            "TRUE POSITIVES",
+            "83",
+            "Fraud correctly detected"
+        )
+
         st.write("")
-        metric_card("FALSE POSITIVES", "46", "Genuine flagged as fraud")
+
+        metric_card(
+            "FALSE POSITIVES",
+            "46",
+            "Genuine flagged as fraud"
+        )
+
         st.write("")
-        metric_card("FALSE NEGATIVES", "15", "Fraud cases missed")
+
+        metric_card(
+            "FALSE NEGATIVES",
+            "15",
+            "Fraud cases missed"
+        )
 
     st.warning(
         "Both models were evaluated on the same held-out test split. "
@@ -948,7 +1104,6 @@ elif page == "Model Performance":
         "The final model choice depends on the relative cost of false "
         "alerts and missed fraud."
     )
-
 
 
 # ==========================================================
@@ -964,9 +1119,14 @@ elif page == "Prediction History":
 
     if st.session_state.history:
 
-        history_df = pd.DataFrame(st.session_state.history)
+        history_df = pd.DataFrame(
+            st.session_state.history
+        )
 
-        st.metric("Total assessments this session", len(history_df))
+        st.metric(
+            "Total assessments this session",
+            len(history_df)
+        )
 
         st.dataframe(
             history_df,
@@ -977,15 +1137,20 @@ elif page == "Prediction History":
         st.write("")
 
         if st.button("Clear Session History"):
+
             st.session_state.history = []
             st.session_state.last_result = None
             st.session_state.last_row = None
             st.session_state.last_transaction = None
             st.session_state.last_explanation = None
+
             st.rerun()
 
     else:
-        st.info("No transaction assessments have been recorded yet.")
+
+        st.info(
+            "No transaction assessments have been recorded yet."
+        )
 
 
 # ==========================================================
